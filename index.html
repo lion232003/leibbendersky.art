@@ -223,6 +223,15 @@ html{scroll-snap-type:y proximity}
 .walltext__hint{margin-top:28px;display:flex;align-items:center;gap:14px;font-size:13px;opacity:.7}
 .walltext__hint::after{content:"";width:72px;height:1px;background:currentColor}
 .walltext__links{margin-top:22px;display:flex;flex-wrap:wrap;gap:10px 26px;font-size:15px}
+/* touch screens: an arrow after the collection's name shows that the wall is swiped sideways; a tap on it slides to the first drawing.
+   It hangs outside the line, so the name itself stays centred, and it is drawn at the weight and height of the typeface's own minus sign.
+   It nudges to the right three times as you arrive, then rests. */
+.walltext__arrow{display:none}
+.swipe .walltext__last{position:relative;display:inline-block}
+.swipe .walltext__arrow{position:absolute;left:100%;top:.59em;display:flex;align-items:center;height:56px;margin-top:-28px;padding:0 .4em}
+.walltext__arrow svg{display:block;width:1.5em;height:.7em;fill:none;stroke:currentColor;stroke-width:8.9}
+.hall.is-here .walltext__arrow svg{animation:nudge 1.5s cubic-bezier(.45,0,.25,1) .5s 3}
+@keyframes nudge{0%,100%{transform:none}45%{transform:translateX(.3em)}}
 
 .hud{position:absolute;left:var(--gutter);right:var(--gutter);bottom:0;height:var(--floor-h);z-index:3;display:flex;align-items:center;justify-content:space-between;gap:16px;color:#fff;mix-blend-mode:difference;font-size:13px;font-variant-numeric:tabular-nums;pointer-events:none}
 .hud__right{display:flex;align-items:center;gap:14px}
@@ -244,6 +253,7 @@ html{scroll-snap-type:y proximity}
   .label__line{font-size:12.5px}
   .label__look{margin-top:3px;min-height:28px}
   .walltext{width:auto}
+  .swipe .walltext__last{display:block;width:max-content;margin:0 auto}   /* its own line, which leaves room for the arrow */
   .g1{width:calc(var(--img-h) * .46);height:calc(var(--img-h) * .72)}
   .g2{width:calc(var(--img-h) * .36);height:calc(var(--img-h) * .5)}
   .g3{display:none}
@@ -572,6 +582,7 @@ const ghostBay = () =>
     '<div class="ghosts" aria-hidden="true"><span class="ghost g1"></span><span class="ghost g2"></span><span class="ghost g3"></span></div>' +
     '<div class="label"><h3 class="label__title">Coming soon</h3></div>' +
   '</div></div>';
+const swipeArrow = '<button class="walltext__arrow" type="button" aria-label="Next"><svg viewBox="0 0 150 70" aria-hidden="true"><path d="M0 35H143M115 6L144 35L115 64"/></svg></button>';
 
 const desk = $('#checklist');
 COLLECTIONS.forEach((c, r) => {
@@ -583,7 +594,7 @@ COLLECTIONS.forEach((c, r) => {
   sec.innerHTML =
     '<div class="hall__view"><div class="hall__track">' +
       '<div class="bay bay--text" data-wall="light"><span class="lightmap" aria-hidden="true"></span><div class="walltext">' +
-        `<h2 class="walltext__title">The ${keepTogether(c.name)} Collection</h2>` +
+        `<h2 class="walltext__title">The ${keepTogether(c.name)} <span class="walltext__last">Collection${swipeArrow}</span></h2>` +
       '</div></div>' +
       (n ? c.works.map(workBay).join('') : ghostBay()) + endBay() +
     '</div>' +
@@ -979,6 +990,7 @@ class Hall {
     this.end = $('.bay--end', this.track);
     this.works = this.bays.filter(b => b.classList.contains('bay--work'));
     this.vw = 0; this.distance = 0;
+    $('.walltext__arrow', sec).addEventListener('click', () => this.slideTo(this.bays[1]));
     this.track.addEventListener('focusin', e => this.bringToFocus(e));
     this.track.addEventListener('scroll', onScroll, { passive: true });
     this.view.addEventListener('wheel', e => this.sideways(e), { passive: false });
@@ -1031,6 +1043,7 @@ class Hall {
     }
     if (this.fill) this.fill.style.transform = `scaleX(${p.toFixed(4)})`;
     const here = r.top <= mid && r.bottom >= mid;
+    this.el.classList.toggle('is-here', here);
     if (!this.works.length) return here;
     const cx = x + this.vw / 2;
     let best = null, bi = 0, bd = Infinity;
@@ -1043,13 +1056,13 @@ class Hall {
     for (const b of this.works) b.classList.toggle('is-lit', b === lit);
     return here;
   }
+  slideTo(b) {                                             /* touch screens: bring a bay to the middle of the wall */
+    this.track.scrollTo({ left: b.offsetLeft + b.offsetWidth / 2 - this.vw / 2, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+  }
   bringToFocus(e) {
     if (!e.target.matches(':focus-visible')) return;
     const b = e.target.closest('.bay');
-    if (b && swipe) {
-      this.track.scrollTo({ left: b.offsetLeft + b.offsetWidth / 2 - this.vw / 2, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
-      return;
-    }
+    if (b && swipe) { this.slideTo(b); return; }
     if (!b || this.distance <= 0) return;
     const p = clamp((b.offsetLeft + b.offsetWidth / 2 - this.vw / 2) / this.distance, 0, 1);
     const top = this.el.getBoundingClientRect().top + window.scrollY;
